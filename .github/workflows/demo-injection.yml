@@ -1,10 +1,9 @@
-name: Lab Script Injection (Vulnerable)
+name: Lab Script Injection (Seguro)
 
 on:
   issues:
     types: [opened]
 
-# Buena práctica incluso en laboratorios: limitar permisos al mínimo
 permissions:
   contents: read
 
@@ -12,6 +11,8 @@ jobs:
   check-issue:
     runs-on: ubuntu-latest
     steps:
-      - name: Imprimir título del issue (VULNERABLE)
+      - name: Imprimir título del issue (SEGURO)
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
         run: |
-          echo "Se abrió un nuevo issue: ${{ github.event.issue.title }}"
+          echo "Se abrió un nuevo issue: $ISSUE_TITLE"
