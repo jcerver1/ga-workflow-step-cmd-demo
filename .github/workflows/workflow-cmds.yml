@@ -1,19 +1,42 @@
+# Nombre visible en la pestaña "Actions" de GitHub
 name: Exploring Workflow Commands
 
+# Disparadores (triggers): se ejecuta al hacer push a cualquier rama
+# o de forma manual desde la interfaz de GitHub ("Run workflow")
 on:
   workflow_dispatch:
   push:
 
 jobs:
   commands_job:
+    # Todos los steps comparten este mismo runner Linux y su sistema de archivos
     runs-on: ubuntu-latest
+
     steps:
+      # -----------------------------------------------------------------------
+      # 1. ENVIRONMENT FILE: $GITHUB_ENV (Crear variable de entorno persistente)
+      # -----------------------------------------------------------------------
+      # Escribe "NOMBRE=VALOR" en el archivo temporal $GITHUB_ENV.
+      # El runner lee este archivo al terminar el step e inyecta COMPANY_VAR
+      # como variable de entorno en TODOS los steps posteriores del mismo job.
+      # (Nota: no queda disponible dentro de este mismo step, solo en los siguientes).
       - name: Set environment variable
         run: echo "COMPANY_VAR=KodeKloud" >> $GITHUB_ENV
 
+      # -----------------------------------------------------------------------
+      # 2. LEER LA VARIABLE DE ENTORNO
+      # -----------------------------------------------------------------------
+      # Como el paso anterior guardó COMPANY_VAR en $GITHUB_ENV, Bash ya puede
+      # leerla directamente con "$COMPANY_VAR". Imprime: Hello, KodeKloud!
       - name: Show environment variable
         run: echo "Hello, $COMPANY_VAR!"
 
+      # -----------------------------------------------------------------------
+      # 3. WORKFLOW COMMAND: ::group:: y ::endgroup:: (Agrupar logs)
+      # -----------------------------------------------------------------------
+      # Crea una sección plegable (con flecha desplegable) en el visor de logs
+      # llamada "Custom Log Group". Todo lo impreso entre ::group:: y ::endgroup::
+      # aparece colapsado por defecto para mantener limpia la salida.
       - name: Grouping log lines
         run: |
           echo "::group::Custom Log Group"
@@ -22,33 +45,83 @@ jobs:
           echo "line 3"
           echo "::endgroup::"
 
+      # -----------------------------------------------------------------------
+      # 4. WORKFLOW COMMAND: ::add-mask:: (Ocultar valores sensibles en logs)
+      # -----------------------------------------------------------------------
+      # Define "key" en el bloque env: SOLO para este step (scope local).
       - name: Mask a value
         env:
           key: p@$Sw0Rd
         run: |
+          # 1) Se imprime EN TEXTO PLANO ("Un-Masked key = p@$Sw0Rd") porque
+          #    todavía no se registra la máscara. ::add-mask:: NO es retroactivo.
           echo "Un-Masked key = $key"
+
+          # 2) Le indica al runner que oculte el texto "p@$Sw0Rd" de aquí en adelante.
           echo "::add-mask::$key"
+
+          # 3) A partir de esta línea, cualquier aparición de "p@$Sw0Rd" en los logs
+          #    se reemplaza automáticamente por asteriscos ("Masked key = ***").
           echo "Masked key = $key"
 
+      # -----------------------------------------------------------------------
+      # 5. WORKFLOW COMMAND: ::warning:: (Anotación de advertencia)
+      # -----------------------------------------------------------------------
+      # Genera un aviso amarillo en la vista "Summary" de la ejecución.
+      # No detiene el step ni hace fallar el job.
       - name: Create a warning
         run: echo "::warning::This is a warning message."
 
+      # -----------------------------------------------------------------------
+      # 6. WORKFLOW COMMAND: ::error:: (Anotación de error)
+      # -----------------------------------------------------------------------
+      # Genera una alerta roja en el Summary (y en la línea 1 de index.js si corre
+      # en un Pull Request). ¡OJO!: Solo pinta la anotación visual; como "echo"
+      # devuelve exit code 0, este step NO falla ni detiene el workflow.
       - name: Create an error annotation
         run: echo "::error file=index.js,line=1::Missing semicolon"
 
+      # -----------------------------------------------------------------------
+      # 7. WORKFLOW COMMAND: ::debug:: (Mensaje de depuración)
+      # -----------------------------------------------------------------------
+      # En una ejecución normal esta línea es INVISIBLE en los logs.
+      # Solo aparece si creas el secreto/variable ACTIONS_STEP_DEBUG=true
+      # o si reejecutas marcando la casilla "Enable debug logging".
       - name: Set a debug message
         run: echo "::debug::This is a debug message"
 
+      # -----------------------------------------------------------------------
+      # 8. WORKFLOW COMMAND: ::notice:: (Anotación informativa)
+      # -----------------------------------------------------------------------
+      # Genera una nota informativa (gris/azul) asociada al archivo src/index.js
+      # en la línea 42 dentro del Summary y del diff de un Pull Request.
       - name: Create a notice annotation
         run: echo "::notice file=src/index.js,line=42::Custom notice message"
 
+      # -----------------------------------------------------------------------
+      # 9. ENVIRONMENT FILE: $GITHUB_OUTPUT (Guardar salida estructurada)
+      # -----------------------------------------------------------------------
+      # El atributo "id: my_output" es OBLIGATORIO para que otros steps puedan
+      # referenciar este paso. Escribe "clave=valor" en $GITHUB_OUTPUT.
       - name: Set an output value
         id: my_output
         run: echo "myOutput=007" >> "$GITHUB_OUTPUT"
 
+      # -----------------------------------------------------------------------
+      # 10. LEER EL OUTPUT DEL STEP ANTERIOR
+      # -----------------------------------------------------------------------
+      # Usa una expresión de GitHub (${{ ... }}) apuntando al id del step 9
+      # ("my_output") y al nombre de la clave guardada ("myOutput").
+      # Imprime: My output value is 007
       - name: Show the output value
         run: echo "My output value is ${{ steps.my_output.outputs.myOutput }}"
 
+      # -----------------------------------------------------------------------
+      # 11. ENVIRONMENT FILE: $GITHUB_STEP_SUMMARY (Reporte visual en Markdown)
+      # -----------------------------------------------------------------------
+      # Todo lo que se redirige a $GITHUB_STEP_SUMMARY se renderiza como Markdown
+      # enriquecido (encabezados, listas, emojis, tablas e imágenes) en la portada
+      # "Summary" de la ejecución del workflow.
       - name: Job Summary
         run: |
           echo "### Awesome Job Summary :rocket:" >> $GITHUB_STEP_SUMMARY
@@ -60,7 +133,16 @@ jobs:
           echo "- Annotations" >> $GITHUB_STEP_SUMMARY
           echo "- Logs" >> $GITHUB_STEP_SUMMARY
           echo "- Groups" >> $GITHUB_STEP_SUMMARY
+
+          # Sí imprime "KodeKloud" porque viene de $GITHUB_ENV (paso 1)
           echo "- Variable from previous step: $COMPANY_VAR" >> $GITHUB_STEP_SUMMARY
+
+          # ¡TRAMPA!: Saldrá VACÍO porque "key" se declaró en el env: local
+          # del paso 4 y nunca se exportó a $GITHUB_ENV.
           echo "- Secret Key from previous step: $key" >> $GITHUB_STEP_SUMMARY
+
+          # Sí imprime "007" porque lo toma del contexto steps.<id>.outputs
           echo "- Output from previous step: ${{ steps.my_output.outputs.myOutput }}" >> $GITHUB_STEP_SUMMARY
+
+          # Renderiza una imagen externa usando sintaxis estándar de Markdown
           echo "![KodeKloud](https://raw.githubusercontent.com/sidd-harth/ga-workflow-step-cmd-demo/main/kk-logo.png)" >> $GITHUB_STEP_SUMMARY
